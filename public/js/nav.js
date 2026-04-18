@@ -1,3 +1,4 @@
+import { api } from './api.js';
 import { loadSession, logoutSession } from './session.js';
 
 function esc(s) {
@@ -12,10 +13,10 @@ function roleLinks(user) {
   }
   let links = `<a href="/projects.html">Browse projects</a>`;
   links += `<a href="/project-new.html">New project</a>`;
-  links += `<a href="/my-projects.html">My projects</a>`;
+  links += `<a href="/my-projects.html" id="nav-my-projects">My projects</a>`;
   links += `<a href="/recommended.html">Recommended</a>`;
   links += `<a href="/applications.html">My applications</a>`;
-  links += `<a href="/invitations.html">Invitations</a>`;
+  links += `<a href="/invitations.html" id="nav-invitations">Invitations</a>`;
   if (user.role === 'admin') links += `<a href="/admin.html">Admin</a>`;
   return links;
 }
@@ -46,6 +47,22 @@ export async function initNav() {
       await logoutSession();
       window.location.href = '/';
     });
+  }
+
+  if (user) {
+    try {
+      const badges = await api('/api/my/badges');
+      if (badges?.invitations_count > 0) {
+        const el = document.getElementById('nav-invitations');
+        if (el) el.innerHTML += ` <span class="badge nav-badge">${badges.invitations_count}</span>`;
+      }
+      if (badges?.applications_count > 0) {
+        const el = document.getElementById('nav-my-projects');
+        if (el) el.innerHTML += ` <span class="badge nav-badge">${badges.applications_count}</span>`;
+      }
+    } catch (e) {
+      console.error('Failed to load badges', e);
+    }
   }
 
   return user;

@@ -1,8 +1,8 @@
 const jwt = require('jsonwebtoken');
 
 const secret = process.env.JWT_SECRET;
-if (!secret || secret.length < 16) {
-  throw new Error('JWT_SECRET must be set to a string at least 16 characters long');
+if (!secret || secret.length < 32) {
+  throw new Error('JWT_SECRET must be set to a random string of at least 32 characters');
 }
 
 const expiresIn = process.env.JWT_EXPIRES_IN || '7d';

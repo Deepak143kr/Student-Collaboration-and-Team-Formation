@@ -36,5 +36,25 @@ router.get(
     });
   })
 );
+router.get(
+  '/badges',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const [[invites]] = await pool.query(
+      "SELECT COUNT(*) AS c FROM project_invitations WHERE invitee_id = ? AND status = 'pending'",
+      [req.user.id]
+    );
+    const [[apps]] = await pool.query(
+      `SELECT COUNT(*) AS c FROM project_applications pa
+       INNER JOIN projects p ON p.id = pa.project_id
+       WHERE p.owner_id = ? AND pa.status = 'pending' AND pa.withdrawn = 0`,
+      [req.user.id]
+    );
+    res.json({
+      invitations_count: Number(invites.c),
+      applications_count: Number(apps.c),
+    });
+  })
+);
 
 module.exports = router;

@@ -10,6 +10,7 @@ const {
   canAccessTeamChannel,
   serializeProject,
 } = require('../lib/projectHelpers');
+const { batchLoadSkills } = require('../lib/batchHelpers');
 
 const router = express.Router();
 const PID = '/:projectId(\\d+)';
@@ -77,13 +78,16 @@ router.get(
     );
 
     const out = [];
-    for (const row of rows) {
-      const skills = await loadProjectSkills(row.id);
-      out.push({
-        ...serializeProject(row),
-        required_skills: skills,
-        match_score: Number(row.match_score),
-      });
+    if (rows.length > 0) {
+      const projectIds = rows.map((r) => r.id);
+      const skillsMap = await batchLoadSkills('project', projectIds);
+      for (const row of rows) {
+        out.push({
+          ...serializeProject(row),
+          required_skills: skillsMap.get(Number(row.id)) || [],
+          match_score: Number(row.match_score),
+        });
+      }
     }
     res.json({ projects: out });
   })
@@ -103,14 +107,17 @@ router.get(
       [req.user.id]
     );
     const out = [];
-    for (const row of rows) {
-      const skills = await loadProjectSkills(row.id);
-      const teamCount = await getTeamMemberCount(row.id);
-      out.push({
-        ...serializeProject(row),
-        required_skills: skills,
-        team_member_count: teamCount,
-      });
+    if (rows.length > 0) {
+      const projectIds = rows.map((r) => r.id);
+      const skillsMap = await batchLoadSkills('project', projectIds);
+      for (const row of rows) {
+        const teamCount = await getTeamMemberCount(row.id);
+        out.push({
+          ...serializeProject(row),
+          required_skills: skillsMap.get(Number(row.id)) || [],
+          team_member_count: teamCount,
+        });
+      }
     }
     res.json({ projects: out });
   })
@@ -156,9 +163,12 @@ router.get(
     sql += ' ORDER BY p.created_at DESC LIMIT 100';
     const [rows] = await pool.query(sql, params);
     const out = [];
-    for (const row of rows) {
-      const skills = await loadProjectSkills(row.id);
-      out.push({ ...serializeProject(row), required_skills: skills });
+    if (rows.length > 0) {
+      const projectIds = rows.map((r) => r.id);
+      const skillsMap = await batchLoadSkills('project', projectIds);
+      for (const row of rows) {
+        out.push({ ...serializeProject(row), required_skills: skillsMap.get(Number(row.id)) || [] });
+      }
     }
     res.json({ projects: out });
   })
@@ -306,23 +316,20 @@ router.get(
     );
 
     const out = [];
-    for (const c of cands) {
-      const [sk] = await pool.query(
-        `SELECT s.id, s.name FROM skills s
-         INNER JOIN user_skills us ON us.skill_id = s.id
-         WHERE us.user_id = ?
-         ORDER BY s.name`,
-        [c.id]
-      );
-      out.push({
-        user_id: Number(c.id),
-        email: c.email,
-        display_name: c.display_name,
-        branch: c.branch,
-        year: c.year,
-        match_score: Number(c.match_score),
-        skills: sk.map((s) => ({ id: Number(s.id), name: s.name })),
-      });
+    if (cands.length > 0) {
+      const userIds = cands.map((c) => c.id);
+      const skillsMap = await batchLoadSkills('user', userIds);
+      for (const c of cands) {
+        out.push({
+          user_id: Number(c.id),
+          email: c.email,
+          display_name: c.display_name,
+          branch: c.branch,
+          year: c.year,
+          match_score: Number(c.match_score),
+          skills: skillsMap.get(Number(c.id)) || [],
+        });
+      }
     }
     res.json({ candidates: out });
   })
@@ -493,24 +500,23 @@ applicationsRouter.get(
     );
 
     const out = [];
-    for (const a of apps) {
-      const [sk] = await pool.query(
-        `SELECT s.id, s.name FROM skills s
-         INNER JOIN user_skills us ON us.skill_id = s.id WHERE us.user_id = ? ORDER BY s.name`,
-        [a.applicant_id]
-      );
-      out.push({
-        id: Number(a.id),
-        applicant_id: Number(a.applicant_id),
-        status: a.status,
-        withdrawn: Boolean(a.withdrawn),
-        created_at: a.created_at,
-        email: a.email,
-        display_name: a.display_name,
-        branch: a.branch,
-        year: a.year,
-        skills: sk.map((s) => ({ id: Number(s.id), name: s.name })),
-      });
+    if (apps.length > 0) {
+      const userIds = apps.map((a) => a.applicant_id);
+      const skillsMap = await batchLoadSkills('user', userIds);
+      for (const a of apps) {
+        out.push({
+          id: Number(a.id),
+          applicant_id: Number(a.applicant_id),
+          status: a.status,
+          withdrawn: Boolean(a.withdrawn),
+          created_at: a.created_at,
+          email: a.email,
+          display_name: a.display_name,
+          branch: a.branch,
+          year: a.year,
+          skills: skillsMap.get(Number(a.applicant_id)) || [],
+        });
+      }
     }
     res.json({ applications: out });
   })

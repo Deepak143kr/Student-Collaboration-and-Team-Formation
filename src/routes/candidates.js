@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../lib/asyncHandler');
+const { batchLoadSkills } = require('../lib/batchHelpers');
 
 const router = express.Router();
 
@@ -49,22 +50,20 @@ router.get(
     const [rows] = await pool.query(sql, params);
 
     const out = [];
-    for (const r of rows) {
-      const [sk] = await pool.query(
-        `SELECT s.id, s.name FROM skills s
-         INNER JOIN user_skills us ON us.skill_id = s.id
-         WHERE us.user_id = ?
-         ORDER BY s.name`,
-        [r.id]
-      );
-      out.push({
-        user_id: Number(r.id),
-        email: r.email,
-        display_name: r.display_name,
-        branch: r.branch,
-        year: r.year,
-        skills: sk.map((s) => ({ id: Number(s.id), name: s.name })),
-      });
+    if (rows.length > 0) {
+      const userIds = rows.map((r) => r.id);
+      const skillsMap = await batchLoadSkills('user', userIds);
+      
+      for (const r of rows) {
+        out.push({
+          user_id: Number(r.id),
+          email: r.email,
+          display_name: r.display_name,
+          branch: r.branch,
+          year: r.year,
+          skills: skillsMap.get(Number(r.id)) || [],
+        });
+      }
     }
     res.json({ candidates: out });
   })

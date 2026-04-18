@@ -31,9 +31,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
     return;
   }
-  // Prefer unified role, but allow legacy DBs until migrated.
-  const preferredRole = 'user';
-  const legacyFallbackRole = 'skills_holder';
+  const role = 'user';
 
   const name =
     typeof displayName === 'string' && displayName.trim().length > 0
@@ -45,30 +43,10 @@ router.post('/register', asyncHandler(async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    let result;
-    let role = preferredRole;
-    try {
-      [result] = await conn.execute('INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)', [
-        normalizedEmail,
-        passwordHash,
-        role,
-      ]);
-    } catch (e) {
-      const msg = String(e?.message || '');
-      const isEnumRoleIssue =
-        e?.code === 'ER_WRONG_VALUE_FOR_TYPE' ||
-        e?.code === 'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD' ||
-        msg.includes('Incorrect') ||
-        msg.includes('role');
-      if (!isEnumRoleIssue) throw e;
-
-      role = legacyFallbackRole;
-      [result] = await conn.execute('INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)', [
-        normalizedEmail,
-        passwordHash,
-        role,
-      ]);
-    }
+    const [result] = await conn.execute(
+      'INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)',
+      [normalizedEmail, passwordHash, role]
+    );
     const userId = result.insertId;
     await conn.execute(
       'INSERT INTO profiles (user_id, display_name, branch, year, bio) VALUES (?, ?, NULL, NULL, NULL)',

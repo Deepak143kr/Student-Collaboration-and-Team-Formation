@@ -6,16 +6,25 @@ const { asyncHandler } = require('../lib/asyncHandler');
 
 const router = express.Router();
 
+const REPORT_STATUSES = new Set(['open', 'reviewed', 'dismissed', 'removed']);
+
 /** Bootstrap first admin (only when no admin exists) — no auth */
 router.post(
   '/bootstrap',
   asyncHandler(async (req, res) => {
-    if (
-      process.env.NODE_ENV === 'production' &&
-      process.env.ALLOW_ADMIN_BOOTSTRAP !== 'true'
-    ) {
-      res.status(403).json({ error: 'forbidden', message: 'Bootstrap disabled in production' });
+    // Must be explicitly enabled via env flag
+    if (process.env.ALLOW_ADMIN_BOOTSTRAP !== 'true') {
+      res.status(403).json({ error: 'forbidden', message: 'Bootstrap disabled' });
       return;
+    }
+    // Require a shared secret header to prevent accidental or malicious calls
+    const bootstrapSecret = process.env.BOOTSTRAP_SECRET;
+    if (bootstrapSecret) {
+      const provided = req.headers['x-bootstrap-secret'];
+      if (!provided || provided !== bootstrapSecret) {
+        res.status(403).json({ error: 'forbidden', message: 'Invalid bootstrap secret' });
+        return;
+      }
     }
     const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'");
     if (Number(n) > 0) {
@@ -135,6 +144,10 @@ router.get(
   '/reports',
   asyncHandler(async (req, res) => {
     const status = req.query.status;
+    if (status && !REPORT_STATUSES.has(status)) {
+      res.status(400).json({ error: 'validation_error', message: `status must be one of: ${[...REPORT_STATUSES].join(', ')}` });
+      return;
+    }
     let sql = `SELECT r.id, r.project_id, r.reporter_id, r.reason, r.status, r.created_at,
                       p.title AS project_title, u.email AS reporter_email
                FROM project_reports r
